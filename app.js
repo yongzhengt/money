@@ -1,0 +1,496 @@
+'use strict';
+
+// Category names must match apps-script/Code.gs.
+const CATEGORIES = {
+  expense: [['Food & Drinks', '🍜'], ['Transport', '🚇'], ['Groceries', '🛒'], ['Shopping', '🛍️'], ['Bills & Utilities', '🧾'],
+    ['Entertainment', '🎬'], ['Health', '💊'], ['Transfers', '💸'], ['Others', '📦']],
+  income: [['Salary', '💼'], ['Allowance', '🎓'], ['Refund', '↩️'], ['Transfer in', '💰'], ['Other income', '➕']],
+};
+const ICON = Object.fromEntries([...CATEGORIES.expense, ...CATEGORIES.income]);
+const METHODS = ['PayLah!', 'PayNow', 'Card', 'Apple Pay', 'Cash', 'Bank transfer', 'Other'];
+
+const $ = (sel, el = document) => el.querySelector(sel);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const money = n => 'S$' + Number(n || 0).toLocaleString('en-SG', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const sum = list => list.reduce((a, t) => a + (Number(t.amount) || 0), 0);
+const pad = n => String(n).padStart(2, '0');
+const monthKey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+const dayKey = d => `${monthKey(d)}-${pad(d.getDate())}`;
+const localDateTime = d => `${dayKey(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const parseLocal = s => { const [y, m, d, h = 0, mi = 0] = s.split(/[-T:]/).map(Number); return new Date(y, m - 1, d, h, mi); };
+
+const store = {
+  get(k, fallback) { try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch { return fallback; } },
+  set(k, v) { localStorage.setItem(k, JSON.stringify(v)); },
+};
+
+const state = {
+  settings: store.get('mt.settings', { url: '', key: '', budget: 0 }),
+  txns: store.get('mt.cache', []),
+  month: monthKey(new Date()),
+  filter: null, // a category name, or null for everything
+  busy: 0,
+};
+
+/* ───────────────────────── data: your Google Sheet, or demo data on this phone ───────────────────────── */
+
+const remote = {
+  async call(query, body) {
+    const { url, key } = state.settings;
+    let res;
+    try {
+      res = body
+        // text/plain keeps this a "simple" request, which Apps Script accepts from another site.
+        ? await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...body, key }) })
+        : await fetch(url + '?' + new URLSearchParams({ ...query, key }));
+    } catch {
+      throw new Error('Couldn’t reach your sheet. Check your connection, and that the web app is deployed with access “Anyone”.');
+    }
+    let data;
+    try { data = await res.json(); } catch { throw new Error('Unexpected reply. Check the Web app URL (it should end in /exec).'); }
+    if (!data.ok) throw new Error(data.error || 'Request failed');
+    return data;
+  },
+  list() { return this.call({ action: 'list' }); },
+  ping() { return this.call({ action: 'ping' }); },
+  save(body) { return this.call(null, body); },
+};
+
+const demo = {
+  load() {
+    let all = store.get('mt.demo', null);
+    if (!all) { all = seedDemo(); store.set('mt.demo', all); }
+    return all;
+  },
+  async list() { return { transactions: this.load() }; },
+  async ping() { return { message: 'Demo mode' }; },
+  async save({ action, id, key, ...fields }) {
+    const all = this.load();
+    let t = null;
+    if (action === 'add') { t = { id: 'd' + Date.now().toString(36), app: 'Manual', raw: '', ...fields }; all.push(t); }
+    if (action === 'update') { t = all.find(x => x.id === id); Object.assign(t, fields); }
+    if (action === 'delete') all.splice(all.findIndex(x => x.id === id), 1);
+    store.set('mt.demo', all);
+    return { transaction: t, id };
+  },
+};
+
+const api = () => (state.settings.url === 'demo' ? demo : remote);
+
+async function refresh(quiet) {
+  if (!state.settings.url) return render();
+  busy(1);
+  try {
+    const data = await api().list();
+    state.txns = data.transactions || [];
+    store.set('mt.cache', state.txns);
+  } catch (err) {
+    if (!quiet) toast(err.message);
+  } finally {
+    busy(-1);
+    render();
+  }
+}
+
+function busy(delta) {
+  state.busy += delta;
+  $('#refreshBtn').classList.toggle('spin', state.busy > 0);
+}
+
+/* ───────────────────────── rendering ───────────────────────── */
+
+function render() {
+  const connected = !!state.settings.url;
+  $('#welcome').hidden = connected;
+  $('#dash').hidden = !connected;
+  $('#fab').hidden = !connected;
+  $('#demoNote').hidden = state.settings.url !== 'demo';
+
+  const [y, m] = state.month.split('-').map(Number);
+  const first = new Date(y, m - 1, 1);
+  $('#monthLabel').textContent = first.toLocaleDateString('en-SG', { month: 'long', year: 'numeric' });
+  $('#nextM').disabled = state.month >= monthKey(new Date());
+  if (!connected) return;
+
+  const inMonth = state.txns.filter(t => (t.date || '').startsWith(state.month));
+  const spent = sum(inMonth.filter(t => t.type !== 'income'));
+  const income = sum(inMonth.filter(t => t.type === 'income'));
+  const net = income - spent;
+  $('#spentLabel').textContent = 'Spent in ' + first.toLocaleDateString('en-SG', { month: 'long' });
+  $('#spent').textContent = money(spent);
+  $('#incomeLine').textContent = `Income ${money(income)} · Net ${net < 0 ? '−' : '+'}${money(Math.abs(net))}`;
+
+  renderBudget(spent, first);
+  renderReview();
+  renderCategories(inMonth, spent);
+  renderList(inMonth);
+}
+
+function renderBudget(spent, first) {
+  const budget = Number(state.settings.budget) || 0;
+  const el = $('#budget');
+  el.hidden = !budget;
+  if (!budget) return;
+  const used = spent / budget;
+  const level = used > 1 ? 'crit' : used >= 0.8 ? 'warn' : 'ok';
+  el.dataset.level = level;
+  $('.meter-fill', el).style.width = Math.min(used, 1) * 100 + '%';
+  const meter = $('.meter', el);
+  meter.setAttribute('aria-valuemax', budget);
+  meter.setAttribute('aria-valuenow', spent.toFixed(2));
+
+  let daysText = '';
+  if (state.month === monthKey(new Date())) {
+    const last = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+    const left = last - new Date().getDate() + 1;
+    daysText = ` · ${left} day${left === 1 ? '' : 's'} to go`;
+  }
+  $('.meter-text', el).innerHTML = level === 'crit'
+    ? `<span class="status-icon">⚠︎</span> Over budget by <b>${money(spent - budget)}</b> (budget ${money(budget)})`
+    : `${level === 'warn' ? '<span class="status-icon">⚠︎</span> ' + Math.round(used * 100) + '% used · ' : ''}<b>${money(budget - spent)}</b> left of ${money(budget)}${daysText}`;
+}
+
+function renderReview() {
+  const n = state.txns.filter(t => t.status === 'review').length;
+  const b = $('#reviewBanner');
+  b.hidden = !n;
+  b.innerHTML = `<span class="status-icon">⚠︎</span> ${n} payment${n === 1 ? '' : 's'} need${n === 1 ? 's' : ''} checking <span class="chev">›</span>`;
+}
+
+function renderCategories(inMonth, spent) {
+  const totals = {};
+  for (const t of inMonth) {
+    if (t.type === 'income' || !(Number(t.amount) > 0)) continue;
+    const c = t.category || 'Others';
+    totals[c] ??= { amount: 0, count: 0 };
+    totals[c].amount += Number(t.amount) || 0;
+    totals[c].count++;
+  }
+  const rows = Object.entries(totals).sort((a, b) => b[1].amount - a[1].amount);
+  const max = rows.length ? rows[0][1].amount : 0;
+  $('#catCard').hidden = !rows.length;
+  $('#cats').innerHTML = rows.map(([cat, v]) => {
+    const share = spent ? Math.round((v.amount / spent) * 100) : 0;
+    const tip = `${cat}: ${money(v.amount)}, ${share}% of spending, ${v.count} payment${v.count === 1 ? '' : 's'}`;
+    return `<button class="cat-row${state.filter === cat ? ' active' : ''}" data-cat="${esc(cat)}" title="${esc(tip)}" aria-label="${esc(tip)}. Tap to show only these.">
+      <span class="cat-name"><span class="emo">${ICON[cat] || '📦'}</span>${esc(cat)}</span>
+      <span class="bar-area"><span class="bar" style="--p:${max ? (v.amount / max).toFixed(4) : 0}"></span><span class="bar-val">${money(v.amount)}</span></span>
+    </button>`;
+  }).join('');
+}
+
+function renderList(inMonth) {
+  let items = inMonth;
+  if (state.filter) items = items.filter(t => (t.category || 'Others') === state.filter);
+  items = [...items].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+
+  const bar = $('#filterBar');
+  bar.hidden = !state.filter;
+  bar.innerHTML = state.filter ? `<button class="chip-x" id="clearFilter">${ICON[state.filter] || ''} ${esc(state.filter)} ✕</button>` : '';
+
+  if (!items.length) {
+    $('#list').innerHTML = `<p class="empty">${state.filter ? 'Nothing in this category this month.' : 'No payments this month yet.<br>Double-tap the back of your iPhone on a payment screen, or tap + to add one.'}</p>`;
+    return;
+  }
+
+  const today = dayKey(new Date());
+  const yesterday = dayKey(new Date(Date.now() - 864e5));
+  const groups = new Map();
+  for (const t of items) {
+    const k = (t.date || '').slice(0, 10);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(t);
+  }
+  let html = '';
+  for (const [k, list] of groups) {
+    const label = k === today ? 'Today' : k === yesterday ? 'Yesterday'
+      : parseLocal(k).toLocaleDateString('en-SG', { weekday: 'short', day: 'numeric', month: 'short' });
+    const daySpent = sum(list.filter(t => t.type !== 'income'));
+    html += `<h3 class="day"><span>${label}</span><span>${daySpent ? money(daySpent) + ' spent' : ''}</span></h3><ul class="txns">`;
+    html += list.map(rowHtml).join('') + '</ul>';
+  }
+  $('#list').innerHTML = html;
+}
+
+function rowHtml(t) {
+  const income = t.type === 'income';
+  const time = t.date && t.date.length > 10 ? parseLocal(t.date).toLocaleTimeString('en-SG', { hour: 'numeric', minute: '2-digit' }) : '';
+  const sub = [t.category, t.method, time].filter(Boolean).join(' · ');
+  return `<li><button class="txn" data-id="${esc(t.id)}">
+    <span class="emo">${ICON[t.category] || (income ? '➕' : '📦')}</span>
+    <span class="txn-main">
+      <span class="txn-name">${esc(t.merchant || 'Unknown payee')}${t.status === 'review' ? '<span class="flag">⚠︎ Check</span>' : ''}</span>
+      <span class="txn-sub">${esc(sub)}</span>
+    </span>
+    <span class="txn-amt${income ? ' in' : ''}">${income ? '+' : '−'}${money(t.amount)}</span>
+  </button></li>`;
+}
+
+/* ───────────────────────── add / edit ───────────────────────── */
+
+let editing = null;
+
+function openEdit(t) {
+  editing = t || null;
+  const f = $('#editForm');
+  const el = f.elements;
+  f.reset();
+  const d = t || { type: 'expense', date: localDateTime(new Date()), method: 'PayNow' };
+  el.type.value = d.type === 'income' ? 'income' : 'expense';
+  el.amount.value = d.amount ? Number(d.amount).toFixed(2) : '';
+  el.merchant.value = d.merchant || '';
+  el.payMethod.value = METHODS.includes(d.method) ? d.method : 'Other';
+  el.date.value = (d.date || localDateTime(new Date())).slice(0, 16);
+  el.note.value = d.note || '';
+  renderCategoryChips(el.type.value, d.category);
+  $('#payeeLabel').textContent = el.type.value === 'income' ? 'Received from' : 'Paid to';
+  $('#editTitle').textContent = !t ? 'Add payment' : t.status === 'review' ? 'Check payment' : 'Edit payment';
+  $('#deleteBtn').hidden = !t;
+  $('#rawBox').hidden = !(t && t.raw);
+  $('#rawBox pre').textContent = (t && t.raw) || '';
+  $('#rawBox').open = !!(t && t.status === 'review');
+
+  const names = [...new Set(state.txns.map(x => x.merchant).filter(Boolean))].sort();
+  $('#merchantList').innerHTML = names.map(n => `<option value="${esc(n)}">`).join('');
+  $('#editDlg').showModal();
+  if (!t) setTimeout(() => el.amount.focus(), 50);
+}
+
+function renderCategoryChips(type, selected) {
+  const list = CATEGORIES[type] || CATEGORIES.expense;
+  if (!list.some(([c]) => c === selected)) selected = null;
+  $('#catChips').innerHTML = list.map(([c, icon]) =>
+    `<label><input type="radio" name="category" value="${esc(c)}"${c === selected ? ' checked' : ''}><span>${icon} ${esc(c)}</span></label>`).join('');
+}
+
+async function saveEdit(e) {
+  e.preventDefault();
+  const el = e.target.elements;
+  const amount = parseFloat(String(el.amount.value).replace(/[^\d.]/g, ''));
+  if (!(amount > 0)) { toast('Enter an amount'); el.amount.focus(); return; }
+  const type = el.type.value;
+  const fields = {
+    type,
+    amount: Math.round(amount * 100) / 100,
+    merchant: el.merchant.value.trim(),
+    category: el.category?.value || (type === 'income' ? 'Other income' : 'Others'),
+    method: el.payMethod.value,
+    date: el.date.value || localDateTime(new Date()),
+    note: el.note.value.trim(),
+    status: 'ok',
+  };
+  const was = editing;
+  $('#editDlg').close();
+
+  // Show the change straight away, then confirm with the sheet.
+  let temp = null;
+  if (was) Object.assign(was, fields, { raw: '' });
+  else { temp = { id: 'tmp' + Date.now(), app: 'Manual', ...fields }; state.txns.push(temp); }
+  state.month = fields.date.slice(0, 7);
+  render();
+
+  try {
+    const res = await api().save(was ? { action: 'update', id: was.id, ...fields } : { action: 'add', ...fields });
+    if (temp && res.transaction) Object.assign(temp, res.transaction);
+    store.set('mt.cache', state.txns);
+    render(); // the row now carries the sheet's id, so tapping it edits the right payment
+    toast(was ? 'Saved' : 'Added');
+  } catch (err) {
+    toast('Not saved: ' + err.message);
+    refresh(true);
+  }
+}
+
+async function deleteEditing() {
+  const t = editing;
+  if (!t || !confirm(`Delete ${money(t.amount)}${t.merchant ? ' · ' + t.merchant : ''}?`)) return;
+  $('#editDlg').close();
+  state.txns = state.txns.filter(x => x !== t);
+  render();
+  try {
+    await api().save({ action: 'delete', id: t.id });
+    store.set('mt.cache', state.txns);
+    toast('Deleted');
+  } catch (err) {
+    toast('Not deleted: ' + err.message);
+    refresh(true);
+  }
+}
+
+/* ───────────────────────── settings ───────────────────────── */
+
+function openSettings() {
+  const el = $('#settingsForm').elements;
+  el.url.value = state.settings.url === 'demo' ? '' : state.settings.url || '';
+  el.key.value = state.settings.key || '';
+  el.budget.value = state.settings.budget || '';
+  status(state.settings.url === 'demo' ? 'Demo mode is on. Enter your Web app URL and key to switch to your sheet.' : '');
+  $('#settingsDlg').showModal();
+}
+
+function status(msg, kind) {
+  const p = $('#connStatus');
+  p.textContent = msg;
+  p.className = 'hint' + (kind ? ' ' + kind : '');
+}
+
+async function saveSettings(e) {
+  e.preventDefault();
+  const el = e.target.elements;
+  const url = el.url.value.trim();
+  const key = el.key.value.trim();
+  const budget = parseFloat(String(el.budget.value).replace(/[^\d.]/g, '')) || 0;
+  const keepDemo = !url && state.settings.url === 'demo';
+
+  if (url && !keepDemo) {
+    if (!/^https:\/\/script\.google(usercontent)?\.com\/.+\/exec$/.test(url)) return status('The Web app URL should start with https://script.google.com/ and end in /exec.', 'err');
+    if (!key) return status('Paste the secret key from the Apps Script log.', 'err');
+    status('Connecting…');
+    const prev = state.settings;
+    state.settings = { url, key, budget };
+    try {
+      await remote.ping();
+    } catch (err) {
+      state.settings = prev;
+      return status(err.message, 'err');
+    }
+    if (prev.url === 'demo' || prev.url !== url) { state.txns = []; state.filter = null; }
+  } else {
+    state.settings = { ...state.settings, budget, url: keepDemo ? 'demo' : '', key: keepDemo ? '' : key };
+  }
+  store.set('mt.settings', state.settings);
+  $('#settingsDlg').close();
+  toast(state.settings.url === 'demo' ? 'Saved' : state.settings.url ? 'Connected ✅' : 'Saved');
+  refresh();
+}
+
+function useDemo() {
+  state.settings = { url: 'demo', key: '', budget: state.settings.budget || 1500 };
+  store.set('mt.settings', state.settings);
+  $('#settingsDlg').open && $('#settingsDlg').close();
+  refresh();
+}
+
+async function copyShortcutLink() {
+  const el = $('#settingsForm').elements;
+  const url = el.url.value.trim();
+  const key = el.key.value.trim();
+  if (!url || !key) return status('Fill in the Web app URL and secret key first.', 'err');
+  const link = `${url}?key=${encodeURIComponent(key)}&reply=text`;
+  try {
+    await navigator.clipboard.writeText(link);
+    status('Copied. Paste it into “Get Contents of URL” in your Shortcut.', 'ok');
+  } catch {
+    prompt('Copy this link:', link);
+  }
+}
+
+/* ───────────────────────── demo data ───────────────────────── */
+
+function seedDemo() {
+  const now = new Date();
+  const at = (daysAgo, h, m) => { const d = new Date(now); d.setDate(d.getDate() - daysAgo); d.setHours(h, m, 0, 0); return localDateTime(d); };
+  const rows = [
+    [0, 8, 12, 'expense', 4.8, 'Ya Kun Kaya Toast', 'Food & Drinks', 'PayLah!'],
+    [0, 12, 34, 'expense', 5.5, 'Kopitiam', 'Food & Drinks', 'PayLah!'],
+    [0, 18, 40, 'expense', 14.2, 'Grab', 'Transport', 'Apple Pay'],
+    [1, 9, 5, 'expense', 2.1, 'SimplyGo', 'Transport', 'Card'],
+    [1, 13, 2, 'expense', 12.8, 'Ahmad Bin Ali', 'Transfers', 'PayNow'],
+    [1, 19, 30, 'expense', 62.35, 'Fairprice Finest', 'Groceries', 'Card'],
+    [2, 12, 15, 'expense', 3.5, 'Ah Hock Fried Hokkien Mee', 'Food & Drinks', 'PayNow'],
+    [2, 20, 10, 'income', 15, 'Ben Ong', 'Transfer in', 'PayLah!'],
+    [3, 21, 0, 'expense', 45.9, 'Shopee', 'Shopping', 'Card'],
+    [4, 12, 40, 'expense', 8.2, 'Gong Cha', 'Food & Drinks', 'PayLah!'],
+    [5, 10, 0, 'expense', 38, 'Singtel', 'Bills & Utilities', 'Card'],
+    [6, 19, 45, 'expense', 26, 'Golden Village', 'Entertainment', 'Apple Pay'],
+    [7, 8, 30, 'expense', 2.1, 'SimplyGo', 'Transport', 'Card'],
+    [8, 13, 10, 'expense', 18.6, 'Watsons', 'Health', 'Apple Pay'],
+    [9, 12, 30, 'expense', 6.5, 'Koufu', 'Food & Drinks', 'PayNow'],
+    [10, 9, 0, 'income', 1200, 'Part-time pay', 'Salary', 'Bank transfer'],
+    [11, 19, 0, 'expense', 89.9, 'Uniqlo', 'Shopping', 'Card'],
+    [12, 12, 20, 'expense', 7.2, 'McDonald’s', 'Food & Drinks', 'Apple Pay'],
+    [14, 18, 0, 'expense', 20, 'John Tan', 'Transfers', 'PayNow'],
+    [33, 12, 0, 'expense', 5.2, 'Kopitiam', 'Food & Drinks', 'PayLah!'],
+    [36, 19, 0, 'expense', 54.1, 'Sheng Siong', 'Groceries', 'Card'],
+    [40, 10, 0, 'income', 1200, 'Part-time pay', 'Salary', 'Bank transfer'],
+  ];
+  const list = rows.map(([d, h, m, type, amount, merchant, category, method], i) =>
+    ({ id: 'd' + i, date: at(d, h, m), type, amount, merchant, category, method, app: '', note: '', status: 'ok', raw: '' }));
+  list.push({
+    id: 'dreview', date: at(0, 15, 3), type: 'expense', amount: 0, merchant: '', category: 'Others', method: 'PayNow',
+    app: 'DBS/POSB', note: '', status: 'review', raw: 'digibank\nTransfer Submitted\nPayNow\nScheduled for 23 Dec',
+  });
+  return list;
+}
+
+/* ───────────────────────── small helpers & wiring ───────────────────────── */
+
+let toastTimer;
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 3200);
+}
+
+function shiftMonth(delta) {
+  const [y, m] = state.month.split('-').map(Number);
+  state.month = monthKey(new Date(y, m - 1 + delta, 1));
+  state.filter = null;
+  render();
+  scrollTo({ top: 0 });
+}
+
+$('#editForm').elements.payMethod.innerHTML = METHODS.map(m => `<option>${m}</option>`).join('');
+$('#editForm').addEventListener('submit', saveEdit);
+$('#editForm').addEventListener('change', e => {
+  if (e.target.name !== 'type') return;
+  const keep = e.target.form.elements.category?.value;
+  renderCategoryChips(e.target.value, keep);
+  $('#payeeLabel').textContent = e.target.value === 'income' ? 'Received from' : 'Paid to';
+});
+$('#deleteBtn').addEventListener('click', deleteEditing);
+$('#settingsForm').addEventListener('submit', saveSettings);
+$('#copyLink').addEventListener('click', copyShortcutLink);
+$('#demoBtn').addEventListener('click', useDemo);
+$('#welcomeDemo').addEventListener('click', useDemo);
+$('#settingsBtn').addEventListener('click', openSettings);
+$('#refreshBtn').addEventListener('click', () => refresh());
+$('#prevM').addEventListener('click', () => shiftMonth(-1));
+$('#nextM').addEventListener('click', () => shiftMonth(1));
+$('#fab').addEventListener('click', () => openEdit());
+$('#reviewBanner').addEventListener('click', () => {
+  const t = state.txns.find(x => x.status === 'review');
+  if (t) openEdit(t);
+});
+
+document.addEventListener('click', e => {
+  if (e.target.closest('[data-close]')) e.target.closest('dialog').close();
+  if (e.target.closest('[data-open-settings]')) openSettings();
+  if (e.target.closest('#clearFilter')) { state.filter = null; render(); }
+  const row = e.target.closest('.txn');
+  if (row) {
+    const t = state.txns.find(x => String(x.id) === row.dataset.id);
+    t ? openEdit(t) : refresh();
+  }
+  const cat = e.target.closest('.cat-row');
+  if (cat) {
+    state.filter = state.filter === cat.dataset.cat ? null : cat.dataset.cat;
+    render();
+    if (state.filter) $('#filterBar').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+});
+// Tapping the dim area outside a sheet closes it.
+for (const dlg of document.querySelectorAll('dialog')) {
+  dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
+}
+// Coming back to the app (e.g. after Back Tap logged a payment) pulls the latest from the sheet.
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(true); });
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+
+render();
+refresh(true);
+if (location.hash === '#add' && state.settings.url) openEdit();
+if (location.hash === '#settings') openSettings();

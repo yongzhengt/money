@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Money Tracker</title>
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Money">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="theme-color" content="#f9f9f9" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b0b0b" media="(prefers-color-scheme: dark)">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="top">
+    <button id="prevM" class="icon-btn" aria-label="Previous month">‹</button>
+    <h1 id="monthLabel">Money</h1>
+    <button id="nextM" class="icon-btn" aria-label="Next month">›</button>
+    <span class="spacer"></span>
+    <button id="refreshBtn" class="icon-btn" aria-label="Refresh">↻</button>
+    <button id="settingsBtn" class="icon-btn" aria-label="Settings">⚙︎</button>
+  </header>
+
+  <main>
+    <section id="welcome" class="card welcome" hidden>
+      <h2>Track every PayNow, PayLah! and card payment</h2>
+      <p>Connect your Google Sheet to start. After that, double-tap the back of your iPhone on any payment screen and it gets logged here.</p>
+      <button class="btn primary" data-open-settings>Connect my sheet</button>
+      <button class="btn ghost" id="welcomeDemo">Look around with demo data</button>
+    </section>
+
+    <div id="dash" hidden>
+      <section class="card hero">
+        <div class="label" id="spentLabel">Spent this month</div>
+        <div class="hero-value" id="spent">S$0.00</div>
+        <div class="sub" id="incomeLine"></div>
+        <div id="budget" class="budget" hidden>
+          <div class="meter" role="meter" aria-label="Monthly budget used" aria-valuemin="0">
+            <div class="meter-fill"></div>
+          </div>
+          <div class="meter-text"></div>
+        </div>
+      </section>
+
+      <button id="reviewBanner" class="banner" hidden></button>
+
+      <section class="card" id="catCard">
+        <h2>Where it went</h2>
+        <div id="cats"></div>
+      </section>
+
+      <div id="filterBar" class="filter-bar" hidden></div>
+      <section id="list" aria-live="polite"></section>
+      <p class="demo-note" id="demoNote" hidden>Demo mode: this data stays on this phone. Connect your sheet in Settings to start for real.</p>
+    </div>
+  </main>
+
+  <button id="fab" class="fab" aria-label="Add a payment">+</button>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <dialog id="editDlg" class="sheet">
+    <form id="editForm" novalidate>
+      <div class="sheet-head">
+        <button type="button" class="link" data-close>Cancel</button>
+        <h3 id="editTitle">Add payment</h3>
+        <button type="submit" class="link strong">Save</button>
+      </div>
+      <div class="seg" role="radiogroup" aria-label="Type">
+        <label><input type="radio" name="type" value="expense" checked><span>Expense</span></label>
+        <label><input type="radio" name="type" value="income"><span>Income</span></label>
+      </div>
+      <label class="amount-field">
+        <span>S$</span>
+        <input name="amount" inputmode="decimal" placeholder="0.00" autocomplete="off" aria-label="Amount">
+      </label>
+      <label class="field"><span id="payeeLabel">Paid to</span>
+        <input name="merchant" list="merchantList" autocomplete="off" placeholder="Shop or person">
+      </label>
+      <datalist id="merchantList"></datalist>
+      <div class="field"><span>Category</span><div id="catChips" class="chips"></div></div>
+      <label class="field"><span>Paid with</span><select name="payMethod"></select></label>
+      <label class="field"><span>Date &amp; time</span><input type="datetime-local" name="date"></label>
+      <label class="field"><span>Note</span><input name="note" autocomplete="off" placeholder="Optional"></label>
+      <details id="rawBox" class="raw" hidden><summary>Text read from the screenshot</summary><pre></pre></details>
+      <button type="button" id="deleteBtn" class="btn danger" hidden>Delete payment</button>
+    </form>
+  </dialog>
+
+  <dialog id="settingsDlg" class="sheet">
+    <form id="settingsForm" novalidate>
+      <div class="sheet-head">
+        <button type="button" class="link" data-close>Cancel</button>
+        <h3>Settings</h3>
+        <button type="submit" class="link strong">Save</button>
+      </div>
+      <label class="field"><span>Web app URL</span>
+        <input name="url" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" autocapitalize="off" spellcheck="false">
+      </label>
+      <label class="field"><span>Secret key</span>
+        <input name="key" autocomplete="off" autocapitalize="off" spellcheck="false">
+      </label>
+      <label class="field"><span>Monthly budget (S$)</span>
+        <input name="budget" inputmode="decimal" placeholder="Optional" autocomplete="off">
+      </label>
+      <p class="hint" id="connStatus"></p>
+      <button type="button" class="btn" id="copyLink">Copy link for the Shortcut</button>
+      <button type="button" class="btn ghost" id="demoBtn">Use demo data instead</button>
+
+      <details class="guide">
+        <summary>Set up Back Tap logging</summary>
+        <ol>
+          <li>Tap <b>Copy link for the Shortcut</b> above.</li>
+          <li>Open <b>Shortcuts</b> → <b>+</b> → name it <b>Log Payment</b>. Add these actions:
+            <ol type="a">
+              <li><b>Take Screenshot</b></li>
+              <li><b>Extract Text from Image</b> (input: Screenshot)</li>
+              <li><b>Get Contents of URL</b>: paste the link · Method <b>POST</b> · Request Body <b>JSON</b> · add a Text field: key <code>text</code>, value <i>Text</i> from step b</li>
+              <li><b>Show Notification</b> with <i>Contents of URL</i></li>
+            </ol>
+          </li>
+          <li>Settings → Accessibility → Touch → <b>Back Tap</b> → <b>Double Tap</b> → <b>Log Payment</b>.</li>
+          <li>Pay with PayLah!/PayNow/card, then double-tap the back of your phone on the success screen.</li>
+        </ol>
+        <p><b>Apple Pay:</b> Shortcuts → Automation → <b>+</b> → <b>Transaction</b> → pick your cards → Run Immediately → add <b>Get Contents of URL</b> with the same link, POST, JSON fields: <code>action</code> = <code>applepay</code>, <code>amount</code> = Shortcut Input › Amount, <code>merchant</code> = Shortcut Input › Merchant, <code>card</code> = Shortcut Input › Card or Pass.</p>
+      </details>
+    </form>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>
