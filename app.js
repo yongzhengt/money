@@ -8,6 +8,12 @@ const CATEGORIES = {
 };
 const ICON = Object.fromEntries([...CATEGORIES.expense, ...CATEGORIES.income]);
 const METHODS = ['PayLah!', 'PayNow', 'Card', 'Apple Pay', 'Cash', 'Bank transfer', 'Other'];
+// For the Shortcut's optional Apple Intelligence "Use Model" step; Code.gs reads its JSON answer.
+const AI_PROMPT = 'Below is text read from an iPhone screenshot of a payment, money transfer or payment notification in Singapore. '
+  + 'Reply with only a JSON object and nothing else, like {"amount": 12.5, "payee": "Kopitiam", "type": "expense", "category": "Food & Drinks"}. '
+  + 'amount: the money actually paid or received, as a number (not a balance, limit, reward or fee). payee: the shop or person paid, or who paid me. '
+  + 'type: "expense" or "income". category: one of ' + [...CATEGORIES.expense, ...CATEGORIES.income].map(c => c[0]).join(', ') + '. '
+  + "Use null for anything you can't tell. Text: ";
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -508,6 +514,12 @@ $('#editForm').addEventListener('change', e => {
 $('#deleteBtn').addEventListener('click', deleteEditing);
 $('#settingsForm').addEventListener('submit', saveSettings);
 $('#copyLink').addEventListener('click', copyShortcutLink);
+$('#copyPrompt').addEventListener('click', async e => {
+  const btn = e.currentTarget;
+  try { await navigator.clipboard.writeText(AI_PROMPT); } catch { prompt('Copy this prompt:', AI_PROMPT); return; }
+  btn.textContent = 'Copied ✓';
+  setTimeout(() => { btn.textContent = 'Copy the prompt'; }, 2000);
+});
 $('#demoBtn').addEventListener('click', useDemo);
 $('#welcomeDemo').addEventListener('click', useDemo);
 $('#settingsBtn').addEventListener('click', openSettings);

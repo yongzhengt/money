@@ -255,6 +255,7 @@ dialog.sheet[open] { animation: up 0.22s ease-out; }
 .guide summary { font-weight: 600; font-size: 15px; cursor: pointer; padding: 6px 0; color: var(--accent-ink); }
 .guide ol { padding-left: 20px; }
 .guide li { margin: 6px 0; }
+.guide .link { font-size: inherit; font-weight: 600; padding: 0; }
 .guide code { font-size: 13px; background: var(--plane); padding: 1px 5px; border-radius: 5px; }
 
 .toast {
