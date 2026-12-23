@@ -471,6 +471,16 @@ function status(msg, kind) {
   p.className = 'hint' + (kind ? ' ' + kind : '');
 }
 
+// '' follows the phone; 'light' or 'dark' overrides it. styles.css picks its colours from color-scheme.
+function applyTheme() {
+  const theme = localStorage.getItem('mt.theme') || '';
+  document.documentElement.style.colorScheme = theme;
+  $('#settingsForm').elements.theme.value = theme;
+  for (const m of document.querySelectorAll('meta[name=theme-color]')) {
+    m.content = (theme || m.media).includes('dark') ? '#0b0b0b' : '#f9f9f9';
+  }
+}
+
 async function saveSettings(e) {
   e.preventDefault();
   const el = e.target.elements;
@@ -649,11 +659,13 @@ for (const dlg of document.querySelectorAll('dialog')) {
 // Coming back to the app (e.g. after Back Tap logged a payment) pulls the latest from the sheet.
 document.addEventListener('change', e => {
   if (e.target.name === 'view') { state.view = e.target.value; render(); }
+  if (e.target.name === 'theme') { localStorage.setItem('mt.theme', e.target.value); applyTheme(); }
 });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(true); });
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
 
+applyTheme();
 render();
 refresh(true);
 if (location.hash === '#add' && state.settings.url) openEdit();

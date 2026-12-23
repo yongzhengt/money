@@ -13,6 +13,8 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="icon" href="icons/icon-192.png">
+  <!-- Before the styles, so a chosen theme never flashes the other one first. -->
+  <script>try { document.documentElement.style.colorScheme = localStorage.getItem('mt.theme') || ''; } catch {}</script>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -136,6 +138,12 @@
       <label class="field"><span>Monthly budget (S$)</span>
         <input name="budget" inputmode="decimal" placeholder="Optional" autocomplete="off">
       </label>
+      <p class="hint">Appearance</p>
+      <div class="seg three" role="radiogroup" aria-label="Appearance">
+        <label><input type="radio" name="theme" value="" checked><span>Auto</span></label>
+        <label><input type="radio" name="theme" value="light"><span>Light</span></label>
+        <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+      </div>
       <p class="hint" id="connStatus"></p>
       <button type="button" class="btn" id="copyLink">Copy link for the Shortcut</button>
       <button type="button" class="btn ghost" id="demoBtn">Use demo data instead</button>

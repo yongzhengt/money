@@ -1,39 +1,22 @@
 :root {
-  color-scheme: light dark;
-  --plane: #f2f3f7;
-  --surface: #ffffff;
-  --ink: #191919;
-  --ink2: #666666;
-  --hair: #e7e7e7;
-  --border: rgba(11, 11, 11, 0.10);
-  --series: #257de0;          /* category bars */
-  --accent: #1b64be;          /* buttons and links: darker step so text on it passes contrast */
-  --accent-ink: #1b64be;
-  --good-text: #006c10;
+  color-scheme: light dark;   /* follows the phone; the Appearance setting overrides it on <html> */
+  --plane: light-dark(#f2f3f7, #0b0b0b);
+  --surface: light-dark(#ffffff, #191919);
+  --ink: light-dark(#191919, #efefef);
+  --ink2: light-dark(#666666, #9c9c9c);
+  --hair: light-dark(#e7e7e7, #303030);
+  --border: light-dark(rgba(11, 11, 11, 0.10), rgba(255, 255, 255, 0.10));
+  --series: light-dark(#257de0, #338ced);          /* category bars */
+  --accent: light-dark(#1b64be, #2370cd);          /* buttons and links: darker step so text on it passes contrast */
+  --accent-ink: light-dark(#1b64be, #6aabf1);
+  --good-text: light-dark(#006c10, #53c556);
   --warn: #fbb315;
   --crit: #dc3c3d;
   --radius: 18px;
-  --seg-on: #ffffff;
-  --hero-a: #1b64be;
-  --hero-b: #0f4a96;
+  --seg-on: light-dark(#ffffff, #474747);
+  --hero-a: light-dark(#1b64be, #1757ac);
+  --hero-b: light-dark(#0f4a96, #0e3d7e);
   --font: system-ui, -apple-system, "Segoe UI", sans-serif;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --plane: #0b0b0b;
-    --surface: #191919;
-    --ink: #efefef;
-    --ink2: #9c9c9c;
-    --hair: #303030;
-    --border: rgba(255, 255, 255, 0.10);
-    --series: #338ced;
-    --accent: #2370cd;
-    --accent-ink: #6aabf1;
-    --good-text: #53c556;
-    --seg-on: #474747;
-    --hero-a: #1757ac;
-    --hero-b: #0e3d7e;
-  }
 }
 
 * { box-sizing: border-box; }
@@ -239,6 +222,7 @@ dialog.sheet[open] { animation: up 0.22s ease-out; }
 .link.strong { font-weight: 600; }
 
 .seg { display: grid; grid-template-columns: 1fr 1fr; background: var(--plane); border-radius: 10px; padding: 3px; margin: 6px 0 14px; }
+.seg.three { grid-template-columns: 1fr 1fr 1fr; }
 .seg input { position: absolute; opacity: 0; pointer-events: none; }
 .seg span { display: block; text-align: center; padding: 7px; border-radius: 8px; font-size: 15px; font-weight: 500; cursor: pointer; }
 .seg input:checked + span { background: var(--seg-on); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15); }
