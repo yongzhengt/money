@@ -8,8 +8,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Money">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="theme-color" content="#f9f9f9" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0b0b0b" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#1f5fbf">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="icon" href="icons/icon-192.png">
@@ -91,7 +90,7 @@
     <form id="editForm" novalidate>
       <div class="sheet-head">
         <button type="button" class="link" data-close>Cancel</button>
-        <h3 id="editTitle">Add payment</h3>
+        <h3 id="editTitle" tabindex="-1" autofocus>Add payment</h3>
         <button type="submit" class="link strong">Save</button>
       </div>
       <div class="seg" role="radiogroup" aria-label="Type">
@@ -120,7 +119,7 @@
     <form id="budgetsForm" novalidate>
       <div class="sheet-head">
         <button type="button" class="link" data-close>Cancel</button>
-        <h3>Monthly budgets</h3>
+        <h3 tabindex="-1" autofocus>Monthly budgets</h3>
         <button type="submit" class="link strong">Save</button>
       </div>
       <p class="hint">How much you want to spend on each category a month, in S$. Leave it empty for no limit.</p>
@@ -132,7 +131,7 @@
     <form id="settingsForm" novalidate>
       <div class="sheet-head">
         <button type="button" class="link" data-close>Cancel</button>
-        <h3>Settings</h3>
+        <h3 tabindex="-1" autofocus>Settings</h3>
         <button type="submit" class="link strong">Save</button>
       </div>
       <label class="field"><span>Web app URL</span>

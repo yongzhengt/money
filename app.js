@@ -1,12 +1,14 @@
 'use strict';
 
-// Category names must match apps-script/Code.gs.
+// [name, icon, hue of the soft colour behind the icon]. Names must match apps-script/Code.gs.
 const CATEGORIES = {
-  expense: [['Food & Drinks', '🍜'], ['Transport', '🚇'], ['Groceries', '🛒'], ['Shopping', '🛍️'], ['Bills & Utilities', '🧾'],
-    ['Entertainment', '🎬'], ['Health', '💊'], ['Transfers', '💸'], ['Others', '📦']],
-  income: [['Salary', '💼'], ['Allowance', '🎓'], ['Refund', '↩️'], ['Transfer in', '💰'], ['Other income', '➕']],
+  expense: [['Food & Drinks', '🍜', 55], ['Transport', '🚇', 250], ['Groceries', '🛒', 140], ['Shopping', '🛍️', 350], ['Bills & Utilities', '🧾', 95],
+    ['Entertainment', '🎬', 300], ['Health', '💊', 25], ['Transfers', '💸', 190], ['Others', '📦', 75]],
+  income: [['Salary', '💼', 160], ['Allowance', '🎓', 160], ['Refund', '↩️', 160], ['Transfer in', '💰', 160], ['Other income', '➕', 160]],
 };
 const ICON = Object.fromEntries([...CATEGORIES.expense, ...CATEGORIES.income]);
+const HUE = Object.fromEntries([...CATEGORIES.expense, ...CATEGORIES.income].map(([c, , hue]) => [c, hue]));
+const emo = (cat, fallback = '📦') => `<span class="emo" style="--h:${HUE[cat] ?? 75}">${ICON[cat] || fallback}</span>`;
 const METHODS = ['PayLah!', 'PayNow', 'Card', 'Apple Pay', 'Cash', 'Bank transfer', 'Other'];
 // Foreign codes must match CODES in apps-script/Code.gs.
 const CURRENCIES = ['SGD', 'MYR', 'USD', 'THB', 'IDR', 'JPY', 'KRW', 'CNY', 'HKD', 'TWD', 'VND', 'PHP', 'INR', 'AUD', 'NZD', 'EUR', 'GBP', 'CHF', 'CAD'];
@@ -265,7 +267,7 @@ function renderCategories(inMonth, spent) {
       ? `<span class="meter"><span class="meter-fill" style="width:${Math.min(v.amount / budget, 1) * 100}%"></span></span><span class="bar-val">${level === 'ok' ? '' : '<span class="status-icon">⚠︎</span> '}${left}</span>`
       : `<span class="bar" style="--p:${max ? (v.amount / max).toFixed(4) : 0}"></span><span class="bar-val">${money(v.amount)}</span>`;
     return `<button class="cat-row${state.filter === cat ? ' active' : ''}" data-cat="${esc(cat)}" data-level="${level}" title="${esc(tip)}" aria-label="${esc(tip)}. Tap to show only these.">
-      <span class="cat-name"><span class="emo">${ICON[cat] || '📦'}</span>${esc(cat)}${budget ? `<span class="cat-of"><b>${money(v.amount)}</b> of ${money(budget)}</span>` : ''}</span>
+      ${emo(cat)}<span class="cat-name">${esc(cat)}${budget ? `<span class="cat-of"><b>${money(v.amount)}</b> of ${money(budget)}</span>` : ''}</span>
       <span class="bar-area">${bar}</span>
     </button>`;
   }).join('') || '<p class="hint">Nothing spent this month.</p>';
@@ -308,7 +310,7 @@ function rowHtml(t) {
   const time = t.date && t.date.length > 10 ? parseLocal(t.date).toLocaleTimeString('en-SG', { hour: 'numeric', minute: '2-digit' }) : '';
   const sub = [t.category, t.method, time].filter(Boolean).join(' · ');
   return `<li><button class="txn" data-id="${esc(t.id)}">
-    <span class="emo">${ICON[t.category] || (income ? '➕' : '📦')}</span>
+    ${emo(t.category, income ? '➕' : '📦')}
     <span class="txn-main">
       <span class="txn-name">${esc(t.merchant || 'Unknown payee')}${t.status === 'review' ? '<span class="flag">⚠︎ Check</span>' : ''}</span>
       <span class="txn-sub">${esc(sub)}</span>
@@ -497,9 +499,7 @@ function applyTheme() {
   document.documentElement.dataset.colour = colour;
   $('#settingsForm').elements.theme.value = theme;
   $('#settingsForm').elements.colour.value = colour;
-  for (const m of document.querySelectorAll('meta[name=theme-color]')) {
-    m.content = (theme || m.media).includes('dark') ? '#0b0b0b' : '#f9f9f9';
-  }
+  $('meta[name=theme-color]').content = getComputedStyle(document.body).backgroundColor;
 }
 
 async function saveSettings(e) {
