@@ -126,6 +126,22 @@ main { max-width: 560px; margin: 0 auto; padding: 4px 16px; }
   border-radius: 0 4px 4px 0;   /* square at the baseline, rounded at the data end */
 }
 .bar-val { font-size: 13px; color: var(--ink2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* with a budget: a track that fills up to your limit */
+.cat-row { --meter: var(--series); }
+.cat-row[data-level="warn"] { --meter: var(--warn); }
+.cat-row[data-level="crit"] { --meter: var(--crit); }
+.cat-row .meter { flex: 1; background: var(--hair); }
+.cat-row .meter-fill { display: block; }
+.cat-row .meter + .bar-val { min-width: 104px; text-align: right; }
+.cat-of { margin-left: auto; font-size: 13px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.cat-of b { color: var(--ink); font-weight: 600; }
+.card-head { display: flex; align-items: baseline; justify-content: space-between; }
+.card-head .link { font-size: 15px; }
+.budget-field { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; }
+.budget-field input {
+  width: 120px; min-height: 44px; padding: 8px 12px; font: 16px var(--font); color: var(--ink); text-align: right;
+  border: 0; border-radius: 10px; background: var(--plane); box-shadow: inset 0 0 0 1px var(--border);
+}
 
 /* ── list ── */
 .seg.view-seg { margin: 22px 0 0; background: var(--hair); }

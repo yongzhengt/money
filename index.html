@@ -52,7 +52,7 @@
       <button id="reviewBanner" class="banner" hidden></button>
 
       <section class="card" id="catCard">
-        <h2>Where it went</h2>
+        <div class="card-head"><h2>Where it went</h2><button type="button" class="link" id="budgetsBtn">Set budgets</button></div>
         <div id="cats"></div>
       </section>
 
@@ -104,6 +104,18 @@
       <label class="field"><span>Note</span><input name="note" autocomplete="off" placeholder="Optional"></label>
       <details id="rawBox" class="raw" hidden><summary>Text read from the screenshot</summary><pre></pre></details>
       <button type="button" id="deleteBtn" class="btn danger" hidden>Delete payment</button>
+    </form>
+  </dialog>
+
+  <dialog id="budgetsDlg" class="sheet">
+    <form id="budgetsForm" novalidate>
+      <div class="sheet-head">
+        <button type="button" class="link" data-close>Cancel</button>
+        <h3>Monthly budgets</h3>
+        <button type="submit" class="link strong">Save</button>
+      </div>
+      <p class="hint">How much you want to spend on each category a month, in S$. Leave it empty for no limit.</p>
+      <div id="budgetFields"></div>
     </form>
   </dialog>
 

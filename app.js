@@ -33,6 +33,7 @@ const store = {
 
 const state = {
   settings: store.get('mt.settings', { url: '', key: '', budget: 0 }),
+  budgets: store.get('mt.budgets', {}), // monthly limit per category, e.g. { Transport: 80 }
   txns: store.get('mt.cache', []),
   month: monthKey(new Date()),
   filter: null, // a category name, or null for everything
@@ -187,13 +188,16 @@ function renderMonths() {
   }).join('');
 }
 
+// Compared in cents, so a rounding error never tips an exactly spent budget over.
+const budgetLevel = (spent, budget) => (Math.round(spent * 100) > Math.round(budget * 100) ? 'crit' : spent / budget >= 0.8 ? 'warn' : 'ok');
+
 function renderBudget(spent, first) {
   const budget = Number(state.settings.budget) || 0;
   const el = $('#budget');
   el.hidden = !budget;
   if (!budget) return;
   const used = spent / budget;
-  const level = used > 1 ? 'crit' : used >= 0.8 ? 'warn' : 'ok';
+  const level = budgetLevel(spent, budget);
   el.dataset.level = level;
   $('.meter-fill', el).style.width = Math.min(used, 1) * 100 + '%';
   const meter = $('.meter', el);
@@ -227,17 +231,24 @@ function renderCategories(inMonth, spent) {
     totals[c].amount += Number(t.amount) || 0;
     totals[c].count++;
   }
-  const rows = Object.entries(totals).sort((a, b) => b[1].amount - a[1].amount);
-  const max = rows.length ? rows[0][1].amount : 0;
-  $('#catCard').hidden = !rows.length;
+  for (const c in state.budgets) totals[c] ??= { amount: 0, count: 0 }; // a budget shows even before you spend
+  const has = c => (state.budgets[c] ? 1 : 0);
+  const rows = Object.entries(totals).sort((a, b) => has(b[0]) - has(a[0]) || b[1].amount - a[1].amount);
+  const max = Math.max(0, ...rows.map(r => r[1].amount));
   $('#cats').innerHTML = rows.map(([cat, v]) => {
     const share = spent ? Math.round((v.amount / spent) * 100) : 0;
-    const tip = `${cat}: ${money(v.amount)}, ${share}% of spending, ${v.count} payment${v.count === 1 ? '' : 's'}`;
-    return `<button class="cat-row${state.filter === cat ? ' active' : ''}" data-cat="${esc(cat)}" title="${esc(tip)}" aria-label="${esc(tip)}. Tap to show only these.">
-      <span class="cat-name"><span class="emo">${ICON[cat] || '📦'}</span>${esc(cat)}</span>
-      <span class="bar-area"><span class="bar" style="--p:${max ? (v.amount / max).toFixed(4) : 0}"></span><span class="bar-val">${money(v.amount)}</span></span>
+    const budget = state.budgets[cat];
+    const level = budget ? budgetLevel(v.amount, budget) : '';
+    const left = budget ? `${money(Math.abs(budget - v.amount))} ${level === 'crit' ? 'over' : 'left'}` : '';
+    const tip = `${cat}: ${money(v.amount)}${budget ? ` of ${money(budget)} budget, ${left}` : ''}, ${share}% of spending, ${v.count} payment${v.count === 1 ? '' : 's'}`;
+    const bar = budget
+      ? `<span class="meter"><span class="meter-fill" style="width:${Math.min(v.amount / budget, 1) * 100}%"></span></span><span class="bar-val">${level === 'ok' ? '' : '<span class="status-icon">⚠︎</span> '}${left}</span>`
+      : `<span class="bar" style="--p:${max ? (v.amount / max).toFixed(4) : 0}"></span><span class="bar-val">${money(v.amount)}</span>`;
+    return `<button class="cat-row${state.filter === cat ? ' active' : ''}" data-cat="${esc(cat)}" data-level="${level}" title="${esc(tip)}" aria-label="${esc(tip)}. Tap to show only these.">
+      <span class="cat-name"><span class="emo">${ICON[cat] || '📦'}</span>${esc(cat)}${budget ? `<span class="cat-of"><b>${money(v.amount)}</b> of ${money(budget)}</span>` : ''}</span>
+      <span class="bar-area">${bar}</span>
     </button>`;
-  }).join('');
+  }).join('') || '<p class="hint">Nothing spent this month.</p>';
 }
 
 function renderList(inMonth) {
@@ -378,6 +389,27 @@ async function deleteEditing() {
   }
 }
 
+/* ───────────────────────── category budgets ───────────────────────── */
+
+function openBudgets() {
+  $('#budgetFields').innerHTML = CATEGORIES.expense.map(([c, icon]) =>
+    `<label class="budget-field"><span>${icon} ${esc(c)}</span><input name="${esc(c)}" value="${state.budgets[c] || ''}" inputmode="decimal" placeholder="No limit" autocomplete="off"></label>`).join('');
+  $('#budgetsDlg').showModal();
+}
+
+function saveBudgets(e) {
+  e.preventDefault();
+  state.budgets = {};
+  for (const [cat, value] of new FormData(e.target)) {
+    const n = parseFloat(value.replace(/[^\d.]/g, ''));
+    if (n > 0) state.budgets[cat] = n;
+  }
+  store.set('mt.budgets', state.budgets);
+  $('#budgetsDlg').close();
+  render();
+  toast('Saved');
+}
+
 /* ───────────────────────── settings ───────────────────────── */
 
 function openSettings() {
@@ -514,6 +546,8 @@ $('#editForm').addEventListener('change', e => {
 });
 $('#deleteBtn').addEventListener('click', deleteEditing);
 $('#settingsForm').addEventListener('submit', saveSettings);
+$('#budgetsBtn').addEventListener('click', openBudgets);
+$('#budgetsForm').addEventListener('submit', saveBudgets);
 $('#copyLink').addEventListener('click', copyShortcutLink);
 $('#copyPrompt').addEventListener('click', async e => {
   const btn = e.currentTarget;
