@@ -13,6 +13,7 @@
   --warn: #fbb315;
   --crit: #dc3c3d;
   --radius: 18px;
+  --seg-on: #ffffff;
   --hero-a: #1b64be;
   --hero-b: #0f4a96;
   --font: system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -29,6 +30,7 @@
     --accent: #2370cd;
     --accent-ink: #6aabf1;
     --good-text: #53c556;
+    --seg-on: #474747;
     --hero-a: #1757ac;
     --hero-b: #0e3d7e;
   }
@@ -126,6 +128,39 @@ main { max-width: 560px; margin: 0 auto; padding: 4px 16px; }
 .bar-val { font-size: 13px; color: var(--ink2); white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 /* ── list ── */
+.seg.view-seg { margin: 22px 0 0; background: var(--hair); }
+
+/* day strip: one chip per day, bar height = that day's spending */
+.days-wrap { display: flex; gap: 8px; margin: 12px 0 0; }
+.day-strip { position: relative; flex: 1; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 1px; scroll-snap-type: x proximity; }
+.day-strip::-webkit-scrollbar { display: none; }
+.day-chip {
+  flex: none; width: 50px; display: grid; justify-items: center; gap: 2px; padding: 8px 0 7px; margin: 1px 0;
+  border: 0; border-radius: 14px; background: var(--surface); box-shadow: 0 0 0 1px var(--border); cursor: pointer; scroll-snap-align: center;
+}
+.day-chip.all { width: 56px; }
+.day-chip .dow { font-size: 11px; color: var(--ink2); text-transform: uppercase; letter-spacing: 0.03em; }
+.day-chip .dnum { font-size: 17px; font-weight: 600; line-height: 1.2; }
+.day-chip .dbar { height: 20px; width: 8px; display: flex; align-items: flex-end; }
+.day-chip .dbar i { width: 100%; height: calc(var(--h) * 100%); min-height: 2px; background: var(--series); border-radius: 4px 4px 0 0; }
+.day-chip .damt { font-size: 11px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.day-chip.on { background: var(--accent); box-shadow: none; }
+.day-chip.on .dow, .day-chip.on .dnum, .day-chip.on .damt { color: #fff; }
+.day-chip.on .dbar i { background: #fff; }
+
+/* month table */
+#months { margin-top: 12px; }
+.mtable { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.mtable th, .mtable td { padding: 11px 3px; text-align: right; white-space: nowrap; }
+.mtable th:first-child { text-align: left; padding-left: 0; }
+.mtable td:last-child { padding-right: 0; }
+.mtable thead th { padding-top: 0; font-size: 12px; font-weight: 600; color: var(--ink2); text-transform: uppercase; letter-spacing: 0.03em; }
+.mtable tbody tr { border-top: 1px solid var(--hair); cursor: pointer; }
+.mtable tbody th button { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--ink); cursor: pointer; }
+.mtable tbody th button:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+.mtable tbody td:nth-child(2) { font-weight: 600; }
+.mtable td.in { color: var(--good-text); }
+.mtable tr.on th button { color: var(--accent-ink); }
 .filter-bar { display: flex; gap: 8px; margin: 16px 0 0; }
 .chip-x {
   border: 0; border-radius: 999px; padding: 6px 12px; font-size: 14px; cursor: pointer;
@@ -190,7 +225,7 @@ dialog.sheet[open] { animation: up 0.22s ease-out; }
 .seg { display: grid; grid-template-columns: 1fr 1fr; background: var(--plane); border-radius: 10px; padding: 3px; margin: 6px 0 14px; }
 .seg input { position: absolute; opacity: 0; pointer-events: none; }
 .seg span { display: block; text-align: center; padding: 7px; border-radius: 8px; font-size: 15px; font-weight: 500; cursor: pointer; }
-.seg input:checked + span { background: var(--surface); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15); }
+.seg input:checked + span { background: var(--seg-on); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15); }
 .seg input:focus-visible + span { outline: 2px solid var(--accent-ink); }
 
 .amount-field { display: flex; align-items: baseline; justify-content: center; gap: 6px; margin: 4px 0 14px; }

@@ -29,6 +29,8 @@ const state = {
   txns: store.get('mt.cache', []),
   month: monthKey(new Date()),
   filter: null, // a category name, or null for everything
+  view: 'days', // 'days' or 'months'
+  day: dayKey(new Date()), // 'YYYY-MM-DD', or null for the whole month
   busy: 0,
 };
 
@@ -124,7 +126,58 @@ function render() {
   renderBudget(spent, first);
   renderReview();
   renderCategories(inMonth, spent);
-  renderList(inMonth);
+  $(`input[name=view][value=${state.view}]`).checked = true;
+  $('#daysView').hidden = state.view !== 'days';
+  $('#months').hidden = state.view !== 'months';
+  if (state.view === 'days') { renderDays(inMonth); renderList(inMonth); }
+  else renderMonths();
+}
+
+const defaultDay = () => (state.month === monthKey(new Date()) ? dayKey(new Date()) : null);
+const shortMoney = n => (n ? 'S$' + Math.round(n).toLocaleString('en-SG') : '–');
+const dayLabel = k => (k === dayKey(new Date()) ? 'Today' : k === dayKey(new Date(Date.now() - 864e5)) ? 'Yesterday'
+  : parseLocal(k).toLocaleDateString('en-SG', { weekday: 'short', day: 'numeric', month: 'short' }));
+
+// A strip of the month's days, each with its spending; the list below shows the chosen day.
+function renderDays(inMonth) {
+  const [y, m] = state.month.split('-').map(Number);
+  const last = state.month === monthKey(new Date()) ? new Date().getDate() : new Date(y, m, 0).getDate();
+  const spentBy = {};
+  for (const t of inMonth) if (t.type !== 'income') spentBy[t.date.slice(0, 10)] = (spentBy[t.date.slice(0, 10)] || 0) + (Number(t.amount) || 0);
+  const max = Math.max(0, ...Object.values(spentBy));
+  let chips = '';
+  for (let d = 1; d <= last; d++) {
+    const k = `${state.month}-${pad(d)}`;
+    const amt = spentBy[k] || 0;
+    chips += `<button class="day-chip${state.day === k ? ' on' : ''}" data-day="${k}" aria-pressed="${state.day === k}" aria-label="${dayLabel(k)}: ${money(amt)} spent">
+      <span class="dow">${parseLocal(k).toLocaleDateString('en-SG', { weekday: 'short' })}</span><span class="dnum">${d}</span>
+      <span class="dbar">${amt ? `<i style="--h:${(amt / max).toFixed(3)}"></i>` : ''}</span><span class="damt">${shortMoney(amt)}</span></button>`;
+  }
+  const total = Object.values(spentBy).reduce((a, b) => a + b, 0);
+  $('#days').innerHTML = `<button class="day-chip all${state.day ? '' : ' on'}" data-day="" aria-pressed="${!state.day}" aria-label="Whole month: ${money(total)} spent">
+      <span class="dow">Month</span><span class="dnum">All</span><span class="dbar"></span><span class="damt">${shortMoney(total)}</span></button>
+    <div class="day-strip" id="dayStrip">${chips}</div>`;
+  const strip = $('#dayStrip');
+  const on = $('.day-chip.on', strip);
+  strip.scrollLeft = on ? on.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2 : strip.scrollWidth;
+}
+
+function renderMonths() {
+  const by = { [monthKey(new Date())]: { spent: 0, income: 0 } };
+  for (const t of state.txns) {
+    const k = (t.date || '').slice(0, 7);
+    if (!k) continue;
+    by[k] ??= { spent: 0, income: 0 };
+    by[k][t.type === 'income' ? 'income' : 'spent'] += Number(t.amount) || 0;
+  }
+  $('#monthRows').innerHTML = Object.keys(by).sort().reverse().map(k => {
+    const { spent, income } = by[k];
+    const net = income - spent;
+    const [y, m] = k.split('-').map(Number);
+    const label = new Date(y, m - 1, 1).toLocaleDateString('en-SG', { month: 'short', year: 'numeric' });
+    return `<tr data-month="${k}"${k === state.month ? ' class="on"' : ''}><th scope="row"><button>${label}</button></th>
+      <td>${money(spent)}</td><td>${money(income)}</td><td${net >= 0 ? ' class="in"' : ''}>${net < 0 ? '−' : '+'}${money(Math.abs(net))}</td></tr>`;
+  }).join('');
 }
 
 function renderBudget(spent, first) {
@@ -183,6 +236,7 @@ function renderCategories(inMonth, spent) {
 function renderList(inMonth) {
   let items = inMonth;
   if (state.filter) items = items.filter(t => (t.category || 'Others') === state.filter);
+  if (state.day) items = items.filter(t => (t.date || '').startsWith(state.day));
   items = [...items].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
   const bar = $('#filterBar');
@@ -190,12 +244,11 @@ function renderList(inMonth) {
   bar.innerHTML = state.filter ? `<button class="chip-x" id="clearFilter">${ICON[state.filter] || ''} ${esc(state.filter)} ✕</button>` : '';
 
   if (!items.length) {
-    $('#list').innerHTML = `<p class="empty">${state.filter ? 'Nothing in this category this month.' : 'No payments this month yet.<br>Double-tap the back of your iPhone on a payment screen, or tap + to add one.'}</p>`;
+    const when = state.day ? (dayLabel(state.day) === 'Today' ? 'today' : 'on ' + dayLabel(state.day)) : 'this month';
+    $('#list').innerHTML = `<p class="empty">${state.filter ? `Nothing in this category ${when}.` : `No payments ${when}.<br>Double-tap the back of your iPhone on a payment screen, or tap + to add one.`}</p>`;
     return;
   }
 
-  const today = dayKey(new Date());
-  const yesterday = dayKey(new Date(Date.now() - 864e5));
   const groups = new Map();
   for (const t of items) {
     const k = (t.date || '').slice(0, 10);
@@ -204,8 +257,7 @@ function renderList(inMonth) {
   }
   let html = '';
   for (const [k, list] of groups) {
-    const label = k === today ? 'Today' : k === yesterday ? 'Yesterday'
-      : parseLocal(k).toLocaleDateString('en-SG', { weekday: 'short', day: 'numeric', month: 'short' });
+    const label = dayLabel(k);
     const daySpent = sum(list.filter(t => t.type !== 'income'));
     html += `<h3 class="day"><span>${label}</span><span>${daySpent ? money(daySpent) + ' spent' : ''}</span></h3><ul class="txns">`;
     html += list.map(rowHtml).join('') + '</ul>';
@@ -288,6 +340,7 @@ async function saveEdit(e) {
   if (was) Object.assign(was, fields, { raw: '' });
   else { temp = { id: 'tmp' + Date.now(), app: 'Manual', ...fields }; state.txns.push(temp); }
   state.month = fields.date.slice(0, 7);
+  if (state.day) state.day = fields.date.slice(0, 10); // jump to the day you saved it on
   render();
 
   try {
@@ -439,6 +492,7 @@ function shiftMonth(delta) {
   const [y, m] = state.month.split('-').map(Number);
   state.month = monthKey(new Date(y, m - 1 + delta, 1));
   state.filter = null;
+  state.day = defaultDay();
   render();
   scrollTo({ top: 0 });
 }
@@ -470,6 +524,17 @@ document.addEventListener('click', e => {
   if (e.target.closest('[data-close]')) e.target.closest('dialog').close();
   if (e.target.closest('[data-open-settings]')) openSettings();
   if (e.target.closest('#clearFilter')) { state.filter = null; render(); }
+  const chip = e.target.closest('.day-chip');
+  if (chip) { state.day = chip.dataset.day || null; render(); }
+  const mrow = e.target.closest('tr[data-month]');
+  if (mrow) {
+    state.month = mrow.dataset.month;
+    state.view = 'days';
+    state.filter = null;
+    state.day = defaultDay();
+    render();
+    scrollTo({ top: 0 });
+  }
   const row = e.target.closest('.txn');
   if (row) {
     const t = state.txns.find(x => String(x.id) === row.dataset.id);
@@ -478,6 +543,8 @@ document.addEventListener('click', e => {
   const cat = e.target.closest('.cat-row');
   if (cat) {
     state.filter = state.filter === cat.dataset.cat ? null : cat.dataset.cat;
+    state.view = 'days';
+    state.day = null; // a category shows the whole month
     render();
     if (state.filter) $('#filterBar').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
@@ -487,6 +554,9 @@ for (const dlg of document.querySelectorAll('dialog')) {
   dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
 }
 // Coming back to the app (e.g. after Back Tap logged a payment) pulls the latest from the sheet.
+document.addEventListener('change', e => {
+  if (e.target.name === 'view') { state.view = e.target.value; render(); }
+});
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(true); });
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
