@@ -352,6 +352,13 @@ function openEdit(t) {
   const names = [...new Set(state.txns.map(x => x.merchant).filter(Boolean))].sort();
   $('#merchantList').innerHTML = names.map(n => `<option value="${esc(n)}">`).join('');
   $('#editDlg').showModal();
+  // The sheet couldn't get a rate ("HKD 73.21 (no exchange rate: …)"): convert it here, so Save is enough.
+  const foreign = !d.amount && el.note.value.match(/^([A-Z]{3}) ([\d.]+) \(no exchange rate/);
+  if (foreign && CURRENCIES.includes(foreign[1])) {
+    [, el.currency.value, el.amount.value] = foreign;
+    el.note.value = '';
+    showRate();
+  }
   if (!t) setTimeout(() => el.amount.focus(), 50);
 }
 
