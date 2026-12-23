@@ -39,7 +39,7 @@ const state = {
   txns: store.get('mt.cache', []),
   month: monthKey(new Date()),
   filter: null, // a category name, or null for everything
-  view: 'days', // 'days' or 'months'
+  view: 'days', // 'days', 'months' or 'years'
   day: dayKey(new Date()), // 'YYYY-MM-DD', or null for the whole month
   busy: 0,
 };
@@ -149,7 +149,7 @@ function render() {
   renderCategories(inMonth, spent);
   $(`input[name=view][value=${state.view}]`).checked = true;
   $('#daysView').hidden = state.view !== 'days';
-  $('#months').hidden = state.view !== 'months';
+  $('#months').hidden = state.view === 'days';
   if (state.view === 'days') { renderDays(inMonth); renderList(inMonth); }
   else renderMonths();
 }
@@ -183,20 +183,27 @@ function renderDays(inMonth) {
   strip.scrollLeft = on ? on.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2 : strip.scrollWidth;
 }
 
+// One row per month, or per year in the yearly view.
 function renderMonths() {
-  const by = { [monthKey(new Date())]: { spent: 0, income: 0 } };
+  const yearly = state.view === 'years';
+  const size = yearly ? 4 : 7; // of 'YYYY-MM'
+  $('#monthsTitle').textContent = yearly ? 'Year by year' : 'Month by month';
+  $('#monthsCol').textContent = yearly ? 'Year' : 'Month';
+  const now = monthKey(new Date());
+  const by = { [now.slice(0, size)]: { spent: 0, income: 0, latest: now } };
   for (const t of state.txns) {
-    const k = (t.date || '').slice(0, 7);
-    if (!k) continue;
-    by[k] ??= { spent: 0, income: 0 };
-    by[k][t.type === 'income' ? 'income' : 'spent'] += Number(t.amount) || 0;
+    const month = (t.date || '').slice(0, 7);
+    if (!month) continue;
+    const row = by[month.slice(0, size)] ??= { spent: 0, income: 0, latest: month };
+    row[t.type === 'income' ? 'income' : 'spent'] += Number(t.amount) || 0;
+    if (month > row.latest) row.latest = month;
   }
   $('#monthRows').innerHTML = Object.keys(by).sort().reverse().map(k => {
-    const { spent, income } = by[k];
+    const { spent, income, latest } = by[k];
     const net = income - spent;
     const [y, m] = k.split('-').map(Number);
-    const label = new Date(y, m - 1, 1).toLocaleDateString('en-SG', { month: 'short', year: 'numeric' });
-    return `<tr data-month="${k}"${k === state.month ? ' class="on"' : ''}><th scope="row"><button>${label}</button></th>
+    const label = yearly ? k : new Date(y, m - 1, 1).toLocaleDateString('en-SG', { month: 'short', year: 'numeric' });
+    return `<tr data-month="${latest}"${k === state.month.slice(0, size) ? ' class="on"' : ''}><th scope="row"><button>${label}</button></th>
       <td>${money(spent)}</td><td>${money(income)}</td><td${net >= 0 ? ' class="in"' : ''}>${net < 0 ? '−' : '+'}${money(Math.abs(net))}</td></tr>`;
   }).join('');
 }
@@ -642,12 +649,13 @@ document.addEventListener('click', e => {
   if (chip) { state.day = chip.dataset.day || null; render(); }
   const mrow = e.target.closest('tr[data-month]');
   if (mrow) {
+    const yearly = state.view === 'years';
     state.month = mrow.dataset.month;
-    state.view = 'days';
+    state.view = yearly ? 'months' : 'days'; // a year opens its months, a month its days
     state.filter = null;
     state.day = defaultDay();
     render();
-    scrollTo({ top: 0 });
+    if (!yearly) scrollTo({ top: 0 });
   }
   const row = e.target.closest('.txn');
   if (row) {

@@ -63,9 +63,10 @@
         <div id="cats"></div>
       </section>
 
-      <div class="seg view-seg" role="radiogroup" aria-label="View">
+      <div class="seg three view-seg" role="radiogroup" aria-label="View">
         <label><input type="radio" name="view" value="days" checked><span>Daily</span></label>
         <label><input type="radio" name="view" value="months"><span>Monthly</span></label>
+        <label><input type="radio" name="view" value="years"><span>Yearly</span></label>
       </div>
       <div id="daysView">
         <div id="days" class="days-wrap"></div>
@@ -73,9 +74,9 @@
         <section id="list" aria-live="polite"></section>
       </div>
       <section id="months" class="card" hidden>
-        <h2>Month by month</h2>
+        <h2 id="monthsTitle">Month by month</h2>
         <table class="mtable">
-          <thead><tr><th scope="col">Month</th><th scope="col">Spent</th><th scope="col">Income</th><th scope="col">Net</th></tr></thead>
+          <thead><tr><th scope="col" id="monthsCol">Month</th><th scope="col">Spent</th><th scope="col">Income</th><th scope="col">Net</th></tr></thead>
           <tbody id="monthRows"></tbody>
         </table>
       </section>
