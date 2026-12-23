@@ -118,7 +118,8 @@ function render() {
   const net = income - spent;
   $('#spentLabel').textContent = 'Spent in ' + first.toLocaleDateString('en-SG', { month: 'long' });
   $('#spent').textContent = money(spent);
-  $('#incomeLine').textContent = `Income ${money(income)} · Net ${net < 0 ? '−' : '+'}${money(Math.abs(net))}`;
+  $('#income').textContent = money(income);
+  $('#net').textContent = (net < 0 ? '−' : '+') + money(Math.abs(net));
 
   renderBudget(spent, first);
   renderReview();

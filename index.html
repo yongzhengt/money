@@ -17,12 +17,12 @@
 </head>
 <body>
   <header class="top">
-    <button id="prevM" class="icon-btn" aria-label="Previous month">‹</button>
     <h1 id="monthLabel">Money</h1>
-    <button id="nextM" class="icon-btn" aria-label="Next month">›</button>
+    <button id="prevM" class="icon-btn" aria-label="Previous month"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <button id="nextM" class="icon-btn" aria-label="Next month"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></button>
     <span class="spacer"></span>
-    <button id="refreshBtn" class="icon-btn" aria-label="Refresh">↻</button>
-    <button id="settingsBtn" class="icon-btn" aria-label="Settings">⚙︎</button>
+    <button id="refreshBtn" class="icon-btn" aria-label="Refresh"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v4.5h-4.5"/></svg></button>
+    <button id="settingsBtn" class="icon-btn" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
   </header>
 
   <main>
@@ -34,10 +34,13 @@
     </section>
 
     <div id="dash" hidden>
-      <section class="card hero">
+      <section class="hero">
         <div class="label" id="spentLabel">Spent this month</div>
         <div class="hero-value" id="spent">S$0.00</div>
-        <div class="sub" id="incomeLine"></div>
+        <div class="stats">
+          <div><span>Income</span><b id="income">S$0.00</b></div>
+          <div><span>Net</span><b id="net">S$0.00</b></div>
+        </div>
         <div id="budget" class="budget" hidden>
           <div class="meter" role="meter" aria-label="Monthly budget used" aria-valuemin="0">
             <div class="meter-fill"></div>
@@ -59,7 +62,7 @@
     </div>
   </main>
 
-  <button id="fab" class="fab" aria-label="Add a payment">+</button>
+  <button id="fab" class="fab" aria-label="Add a payment"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <dialog id="editDlg" class="sheet">
