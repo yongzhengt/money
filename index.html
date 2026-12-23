@@ -37,11 +37,16 @@
 
     <div id="dash" hidden>
       <section class="hero">
-        <div class="label" id="spentLabel">Spent this month</div>
-        <div class="hero-value" id="spent">S$0.00</div>
+        <div class="hero-top">
+          <div><div class="label" id="shownLabel">Spent today</div><div class="hero-value" id="shown">S$0.00</div></div>
+          <div class="totals">
+            <div><span id="spentLabel">Month</span><b id="spent">S$0.00</b></div>
+            <div><span id="yearLabel">Year</span><b id="spentYear">S$0.00</b></div>
+          </div>
+        </div>
         <div class="stats">
-          <div><span>Income</span><b id="income">S$0.00</b></div>
-          <div><span>Net</span><b id="net">S$0.00</b></div>
+          <div><span id="incomeLabel">Income</span><b id="income">S$0.00</b></div>
+          <div><span id="netLabel">Net</span><b id="net">S$0.00</b></div>
         </div>
         <div id="budget" class="budget" hidden>
           <div class="meter" role="meter" aria-label="Monthly budget used" aria-valuemin="0">

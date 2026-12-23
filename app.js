@@ -128,8 +128,19 @@ function render() {
   const spent = sum(inMonth.filter(t => t.type !== 'income'));
   const income = sum(inMonth.filter(t => t.type === 'income'));
   const net = income - spent;
-  $('#spentLabel').textContent = 'Spent in ' + first.toLocaleDateString('en-SG', { month: 'long' });
+  const spentIn = prefix => sum(state.txns.filter(t => t.type !== 'income' && (t.date || '').startsWith(prefix)));
+  const monthName = first.toLocaleDateString('en-SG', { month: 'long' });
+  // The big number is what the list below shows: the chosen day, or the whole month.
+  const day = state.day && dayLabel(state.day); // "Today", "Yesterday" or "Tue, 22 Dec"
+  $('#shownLabel').textContent = 'Spent ' + (!day ? 'in ' + monthName : /day$/.test(day) ? day.toLowerCase() : 'on ' + day);
+  $('#shown').textContent = money(state.day ? spentIn(state.day) : spent);
+  $('#spentLabel').textContent = monthName;
   $('#spent').textContent = money(spent);
+  $('#yearLabel').textContent = y;
+  $('#spentYear').textContent = money(spentIn(y + '-'));
+  const inMonthName = ' in ' + first.toLocaleDateString('en-SG', { month: 'short' });
+  $('#incomeLabel').textContent = 'Income' + inMonthName;
+  $('#netLabel').textContent = 'Net' + inMonthName;
   $('#income').textContent = money(income);
   $('#net').textContent = (net < 0 ? '−' : '+') + money(Math.abs(net));
 
