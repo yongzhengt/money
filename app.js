@@ -489,11 +489,14 @@ function status(msg, kind) {
   p.className = 'hint' + (kind ? ' ' + kind : '');
 }
 
-// '' follows the phone; 'light' or 'dark' overrides it. styles.css picks its colours from color-scheme.
+// mt.theme: '' follows the phone, 'light' or 'dark' overrides it. mt.colour: '' is blue, 'mono' is black & white.
 function applyTheme() {
   const theme = localStorage.getItem('mt.theme') || '';
+  const colour = localStorage.getItem('mt.colour') || '';
   document.documentElement.style.colorScheme = theme;
+  document.documentElement.dataset.colour = colour;
   $('#settingsForm').elements.theme.value = theme;
+  $('#settingsForm').elements.colour.value = colour;
   for (const m of document.querySelectorAll('meta[name=theme-color]')) {
     m.content = (theme || m.media).includes('dark') ? '#0b0b0b' : '#f9f9f9';
   }
@@ -678,7 +681,7 @@ for (const dlg of document.querySelectorAll('dialog')) {
 // Coming back to the app (e.g. after Back Tap logged a payment) pulls the latest from the sheet.
 document.addEventListener('change', e => {
   if (e.target.name === 'view') { state.view = e.target.value; render(); }
-  if (e.target.name === 'theme') { localStorage.setItem('mt.theme', e.target.value); applyTheme(); }
+  if (e.target.name === 'theme' || e.target.name === 'colour') { localStorage.setItem('mt.' + e.target.name, e.target.value); applyTheme(); }
 });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(true); });
 

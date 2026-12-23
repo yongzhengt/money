@@ -14,7 +14,7 @@
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="icon" href="icons/icon-192.png">
   <!-- Before the styles, so a chosen theme never flashes the other one first. -->
-  <script>try { document.documentElement.style.colorScheme = localStorage.getItem('mt.theme') || ''; } catch {}</script>
+  <script>try { document.documentElement.style.colorScheme = localStorage.getItem('mt.theme') || ''; document.documentElement.dataset.colour = localStorage.getItem('mt.colour') || ''; } catch {}</script>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -149,6 +149,11 @@
         <label><input type="radio" name="theme" value="" checked><span>Auto</span></label>
         <label><input type="radio" name="theme" value="light"><span>Light</span></label>
         <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+      </div>
+      <p class="hint">Colour</p>
+      <div class="seg" role="radiogroup" aria-label="Colour">
+        <label><input type="radio" name="colour" value="" checked><span>Blue</span></label>
+        <label><input type="radio" name="colour" value="mono"><span>Black &amp; white</span></label>
       </div>
       <p class="hint" id="connStatus"></p>
       <button type="button" class="btn" id="copyLink">Copy link for the Shortcut</button>
