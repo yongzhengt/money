@@ -90,10 +90,11 @@
         <label><input type="radio" name="type" value="expense" checked><span>Expense</span></label>
         <label><input type="radio" name="type" value="income"><span>Income</span></label>
       </div>
-      <label class="amount-field">
-        <span>S$</span>
+      <div class="amount-field">
+        <select name="currency" aria-label="Currency"></select>
         <input name="amount" inputmode="decimal" placeholder="0.00" autocomplete="off" aria-label="Amount">
-      </label>
+      </div>
+      <p id="rateHint" class="hint rate" hidden><b role="status"></b><br><a href="https://www.exchangerate-api.com" target="_blank" rel="noopener">Rates By Exchange Rate API</a></p>
       <label class="field"><span id="payeeLabel">Paid to</span>
         <input name="merchant" list="merchantList" autocomplete="off" placeholder="Shop or person">
       </label>

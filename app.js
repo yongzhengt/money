@@ -8,6 +8,8 @@ const CATEGORIES = {
 };
 const ICON = Object.fromEntries([...CATEGORIES.expense, ...CATEGORIES.income]);
 const METHODS = ['PayLah!', 'PayNow', 'Card', 'Apple Pay', 'Cash', 'Bank transfer', 'Other'];
+// Foreign codes must match CODES in apps-script/Code.gs.
+const CURRENCIES = ['SGD', 'MYR', 'USD', 'THB', 'IDR', 'JPY', 'KRW', 'CNY', 'HKD', 'TWD', 'VND', 'PHP', 'INR', 'AUD', 'NZD', 'EUR', 'GBP', 'CHF', 'CAD'];
 // For the Shortcut's optional Apple Intelligence "Use Model" step; Code.gs reads its JSON answer.
 const AI_PROMPT = 'Below is text read from an iPhone screenshot of a payment, money transfer or payment notification in Singapore. '
   + 'Reply with only a JSON object and nothing else, like {"amount": 12.5, "payee": "Kopitiam", "type": "expense", "category": "Food & Drinks"}. '
@@ -300,12 +302,38 @@ function rowHtml(t) {
 /* ───────────────────────── add / edit ───────────────────────── */
 
 let editing = null;
+let rates = null; // { day, per: { MYR: 3.21, … } }: how much one S$ buys
+
+// Shows what a foreign amount comes to in S$, fetching the day's rates the first time.
+async function showRate() {
+  const el = $('#editForm').elements;
+  const hint = $('#rateHint');
+  hint.hidden = el.currency.value === 'SGD';
+  if (hint.hidden) return;
+  const out = $('b', hint);
+  if (rates?.day !== dayKey(new Date())) {
+    out.textContent = 'Getting the exchange rate…';
+    try {
+      const data = await (await fetch('https://open.er-api.com/v6/latest/SGD')).json();
+      rates = { day: dayKey(new Date()), per: data.rates };
+      if (!rates.per.MYR) throw 0;
+    } catch {
+      rates = null;
+      out.textContent = 'Couldn’t get the exchange rate. Pick SGD and enter the S$ amount.';
+      return;
+    }
+  }
+  if (el.currency.value !== 'SGD') out.textContent = `≈ ${money(parseAmount(el.amount.value) / rates.per[el.currency.value])} at today’s rate`;
+}
+
+const parseAmount = v => parseFloat(String(v).replace(/[^\d.]/g, '')) || 0;
 
 function openEdit(t) {
   editing = t || null;
   const f = $('#editForm');
   const el = f.elements;
-  f.reset();
+  f.reset(); // back to SGD: saved amounts are always in S$
+  $('#rateHint').hidden = true;
   const d = t || { type: 'expense', date: localDateTime(new Date()), method: 'PayNow' };
   el.type.value = d.type === 'income' ? 'income' : 'expense';
   el.amount.value = d.amount ? Number(d.amount).toFixed(2) : '';
@@ -337,17 +365,26 @@ function renderCategoryChips(type, selected) {
 async function saveEdit(e) {
   e.preventDefault();
   const el = e.target.elements;
-  const amount = parseFloat(String(el.amount.value).replace(/[^\d.]/g, ''));
+  let amount = parseAmount(el.amount.value);
+  let note = el.note.value.trim();
+  const currency = el.currency.value;
+  if (currency !== 'SGD') {
+    if (!rates) { toast('No exchange rate yet. Try again, or enter the S$ amount.'); showRate(); return; }
+    const rate = 1 / rates.per[currency];
+    note = [`${currency} ${amount.toFixed(2)} at ${Number(rate.toPrecision(4))}`, note].filter(Boolean).join(' · ');
+    amount *= rate;
+  }
+  amount = Math.round(amount * 100) / 100;
   if (!(amount > 0)) { toast('Enter an amount'); el.amount.focus(); return; }
   const type = el.type.value;
   const fields = {
     type,
-    amount: Math.round(amount * 100) / 100,
+    amount,
     merchant: el.merchant.value.trim(),
     category: el.category?.value || (type === 'income' ? 'Other income' : 'Others'),
     method: el.payMethod.value,
     date: el.date.value || localDateTime(new Date()),
-    note: el.note.value.trim(),
+    note,
     status: 'ok',
   };
   const was = editing;
@@ -537,7 +574,9 @@ function shiftMonth(delta) {
 }
 
 $('#editForm').elements.payMethod.innerHTML = METHODS.map(m => `<option>${m}</option>`).join('');
+$('#editForm').elements.currency.innerHTML = CURRENCIES.map(c => `<option>${c}</option>`).join('');
 $('#editForm').addEventListener('submit', saveEdit);
+$('#editForm').addEventListener('input', e => { if (e.target.name === 'amount' || e.target.name === 'currency') showRate(); });
 $('#editForm').addEventListener('change', e => {
   if (e.target.name !== 'type') return;
   const keep = e.target.form.elements.category?.value;
