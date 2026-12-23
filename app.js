@@ -11,6 +11,7 @@ const METHODS = ['PayLah!', 'PayNow', 'Card', 'Apple Pay', 'Cash', 'Bank transfe
 // For the Shortcut's optional Apple Intelligence "Use Model" step; Code.gs reads its JSON answer.
 const AI_PROMPT = 'Below is text read from an iPhone screenshot of a payment, money transfer or payment notification in Singapore. '
   + 'Reply with only a JSON object and nothing else, like {"amount": 12.5, "payee": "Kopitiam", "type": "expense", "category": "Food & Drinks"}. '
+  + 'Ignore ads, vouchers and promotions on the screen. '
   + 'amount: the money actually paid or received, as a number (not a balance, limit, reward or fee). payee: the shop or person paid, or who paid me. '
   + 'type: "expense" or "income". category: one of ' + [...CATEGORIES.expense, ...CATEGORIES.income].map(c => c[0]).join(', ') + '. '
   + "Use null for anything you can't tell. Text: ";
